@@ -43,7 +43,9 @@ class TableGame extends FlameGame {
               max(1, s.piles[i].length - s.hidden[i] - 1)));
   double y(int i, int j) =>
       6 + min(j, s.hidden[i]) * w * .105 + max(0, j - s.hidden[i]) * step(i);
+  (int, int, int)? preview;
   void reset() {
+    preview = null;
     from = row = target = -1;
     drag = start = null;
   }
@@ -100,9 +102,10 @@ class TableGame extends FlameGame {
       final p = s.piles[i];
       final rect = Rect.fromLTWH(i * pitch + pitch * .04, y(i, j), w, h);
       final shape = RRect.fromRectAndRadius(rect, radius);
-      final active = i == from && j >= row ||
-          i == target && j == p.length - 1 ||
-          i == target && p.isEmpty;
+      final src = preview?.$1 ?? from, destCol = preview?.$3 ?? target;
+      final active = i == src && j >= (preview?.$2 ?? row) ||
+          i == destCol && j == p.length - 1 ||
+          i == destCol && p.isEmpty;
       final back = j < s.hidden[i];
       c.drawRRect(
           shape.shift(const Offset(0, 2)), Paint()..color = Colors.black54);
@@ -229,7 +232,7 @@ class TableGame extends FlameGame {
             ..style = PaintingStyle.stroke
             ..strokeWidth = (active ? 3 : 1)
             ..color = active
-                ? (i == target ? Colors.greenAccent : Colors.amberAccent)
+                ? (i == destCol ? Colors.greenAccent : Colors.amberAccent)
                 : back || p.isEmpty
                     ? accent.withOpacity(.64)
                     : Colors.black38);

@@ -6,6 +6,8 @@ Escolha um ou dois baralhos e 1, 2 ou 4 naipes. Arraste ou clique na origem e de
 
 O modo curto tem 7 colunas e 3 rodadas. O clássico tem 10 colunas e 5 rodadas. Estatísticas ficam no navegador. Recarregar a página encerra a partida.
 
+O ícone de fones abre controles separados para música e efeitos. As preferências ficam salvas no navegador. A dica só marca a origem e o destino. Para executar, toque nas duas colunas na ordem indicada ou arraste as cartas. Se não houver mais jogadas úteis nem como distribuir, você pode desfazer ou iniciar outra partida.
+
 ## Desenvolvimento
 
 Com Flutter 3.22.3, execute `flutter pub get`, `flutter test` e `flutter run -d chrome`. A interface usa interoperabilidade JavaScript para áudio e requer o destino Web.

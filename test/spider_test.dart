@@ -37,4 +37,28 @@ void main() {
     s.hidden[0] = 0;
     expect(s.movable(0, 0), false);
   });
+  test('No moves is only a loss if dealing is impossible', () {
+    final s = Spider(1, 1);
+    for (int i = 0; i < s.piles.length; i++) {
+      s.piles[i] = [(rank: 5, suit: 0)];
+      s.hidden[i] = 0;
+    }
+    expect(s.blocked, false);
+    s.stock.clear();
+    expect(s.blocked, true);
+    s.piles[2].last = (rank: 6, suit: 0);
+    expect(s.blocked, false);
+    s.runs = 4;
+    expect(s.blocked, false);
+  });
+  test('Repeated hints never change the tableau', () {
+    final s = Spider(2, 2);
+    s.piles[0].last = (rank: 8, suit: 0);
+    s.piles[1].last = (rank: 9, suit: 0);
+    final before = s.piles.toString();
+    expect(s.hint(), isNotNull);
+    expect(s.hint(), s.hint());
+    expect(s.piles.toString(), before);
+    expect(s.history, isEmpty);
+  });
 }

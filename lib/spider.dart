@@ -21,6 +21,8 @@ class Spider {
     }
   }
   bool get won => runs == 4 * decks;
+  bool get blocked =>
+      !won && (stock.isEmpty || piles.any((p) => p.isEmpty)) && hint() == null;
   bool movable(int i, int j) {
     final p = piles[i];
     if (j < hidden[i] || j >= p.length) return false;

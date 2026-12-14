@@ -10,6 +10,8 @@ import 'spider.dart';
 
 @JS('sessionTrack')
 external void track(int index);
+@JS('sessionEffect')
+external void fx(String name, int count);
 late SharedPreferences prefs;
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -56,7 +58,14 @@ class Home extends StatefulWidget {
 
 class _Home extends State<Home> {
   int index = 0, decks = 2, suits = 1;
-  bool sound = true, playing = false;
+  bool sound = prefs.getBool('music') ?? true,
+      effects = prefs.getBool('effects') ?? true,
+      playing = false;
+  int lastRuns = 0;
+  void effect(String name) {
+    if (effects) fx(name, s.piles.length);
+  }
+
   TableGame? board;
   (int, int, int)? suggestion;
   String notice = '';
@@ -76,7 +85,21 @@ class _Home extends State<Home> {
     track(sound ? index : -1);
   }
 
-  void change() {
+  void change([String event = 'move']) {
+    effect(event);
+    if (s.won) {
+      effect('win');
+    } else if (s.blocked) {
+      effect('loss');
+    } else if (s.runs > lastRuns) {
+      effect('run');
+    }
+    lastRuns = s.runs;
+    if (s.blocked) {
+      clock.stop();
+    } else if (!s.won) {
+      clock.start();
+    }
     suggestion = null;
     notice = '';
     if (s.won) {
@@ -91,6 +114,7 @@ class _Home extends State<Home> {
   }
 
   void begin() {
+    lastRuns = 0;
     suggestion = null;
     notice = '';
     prefs.setInt('games', stat('games') + 1);
@@ -99,11 +123,13 @@ class _Home extends State<Home> {
       ..reset()
       ..start();
     music();
+    effect("deal");
     setState(() => playing = true);
   }
 
   Future<void> menu() async {
     if (!s.won &&
+        !s.blocked &&
         await showDialog<bool>(
                 context: context,
                 builder: (c) => AlertDialog(
@@ -126,11 +152,45 @@ class _Home extends State<Home> {
 
   Widget icon(IconData i, String tip, VoidCallback f) =>
       IconButton(tooltip: tip, onPressed: f, icon: Icon(i, color: color));
-  Widget get audio =>
-      icon(sound ? Icons.volume_up : Icons.volume_off, 'Som', () {
-        setState(() => sound = !sound);
-        music();
-      });
+  Widget get audio => icon(
+      Icons.headphones,
+      'Música e efeitos',
+      () => showModalBottomSheet<void>(
+          context: context,
+          showDragHandle: true,
+          useSafeArea: true,
+          builder: (ctx) => StatefulBuilder(
+              builder: (ctx, refresh) => SafeArea(
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Text('Áudio',
+                        style: TextStyle(
+                            fontSize: 21, fontWeight: FontWeight.bold)),
+                    SwitchListTile(
+                        secondary:
+                            Icon(sound ? Icons.music_note : Icons.music_off),
+                        title: const Text('Música'),
+                        subtitle: Text('Trilha • ${styles[index]}'),
+                        value: sound,
+                        onChanged: (v) {
+                          refresh(() => sound = v);
+                          prefs.setBool('music', v);
+                          music();
+                        }),
+                    SwitchListTile(
+                        secondary:
+                            Icon(effects ? Icons.volume_up : Icons.volume_off),
+                        title: const Text('Sons do jogo'),
+                        subtitle: const Text('Cartas, dicas e resultados'),
+                        value: effects,
+                        onChanged: (v) {
+                          refresh(() => effects = v);
+                          prefs.setBool('effects', v);
+                          fx(v ? 'pick' : 'mute', 1);
+                        }),
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Pronto'))
+                  ])))));
   Widget choices(String title, List<int> values, int value,
           ValueChanged<int> update) =>
       Row(mainAxisSize: MainAxisSize.min, children: [
@@ -281,10 +341,33 @@ class _Home extends State<Home> {
                         notice = '';
                       });
                     }
+                    final preview = g.preview;
                     g.down(e.localPosition);
+                    if (g.from >= 0) {
+                      effect('pick');
+                      if (preview != null &&
+                          g.from == preview.$1 &&
+                          g.row == preview.$2) {
+                        g.preview = preview;
+                        setState(() => notice =
+                            'Agora toque na coluna ${preview.$3 + 1}, em verde.');
+                      }
+                    }
                   },
-                  onPointerMove: (e) => g.move(e.localPosition),
-                  onPointerUp: (_) => g.up(),
+                  onPointerMove: (e) {
+                    g.move(e.localPosition);
+                    if (g.drag != null) g.preview = null;
+                  },
+                  onPointerUp: (_) {
+                    final dragging = g.drag != null;
+                    final before = s.history.length;
+                    g.up();
+                    if (dragging && before == s.history.length) {
+                      effect('invalid');
+                      setState(() =>
+                          notice = 'Movimento inválido. Tente outra coluna.');
+                    }
+                  },
                   onPointerCancel: (_) => g.reset(),
                   behavior: HitTestBehavior.opaque,
                   child: GameWidget(game: g))),
@@ -294,6 +377,23 @@ class _Home extends State<Home> {
 
   Widget controls(TableGame g) {
     final h = suggestion;
+    if (s.blocked) {
+      return SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Fim de jogo • Sem jogadas disponíveis'),
+        Wrap(children: [
+          if (s.history.isNotEmpty)
+            TextButton(
+                onPressed: () {
+                  g.reset();
+                  s.history.removeLast()();
+                  change('undo');
+                },
+                child: const Text('Desfazer')),
+          FilledButton(onPressed: begin, child: const Text('Nova partida'))
+        ])
+      ]));
+    }
     final rounds = s.stock.length ~/ s.piles.length;
     final empty = s.piles.any((p) => p.isEmpty);
     final compact = MediaQuery.sizeOf(context).height < 460;
@@ -334,7 +434,7 @@ class _Home extends State<Home> {
                       padding: EdgeInsets.symmetric(vertical: compact ? 1 : 9),
                       child: Text(
                           h != null
-                              ? 'Coluna ${h.$1 + 1} → ${h.$3 + 1}  •  Toque no verde ou em Mover'
+                              ? 'Coluna ${h.$1 + 1} → ${h.$3 + 1}  •  Toque no amarelo e depois no verde'
                               : notice.isNotEmpty
                                   ? notice
                                   : rounds == 0
@@ -355,17 +455,11 @@ class _Home extends State<Home> {
                             : () {
                                 g.reset();
                                 s.history.removeLast()();
-                                change();
+                                change('undo');
                               }),
-                    action(
-                        h == null ? Icons.lightbulb_outline : Icons.play_arrow,
-                        h == null ? 'Dica' : 'Mover', () {
+                    action(Icons.lightbulb_outline, 'Dica', () {
                       g.reset();
-                      if (h != null) {
-                        s.move(h.$1, h.$2, h.$3);
-                        change();
-                        return;
-                      }
+                      effect('hint');
                       setState(() {
                         final next = s.hint();
                         suggestion = next;
@@ -374,9 +468,7 @@ class _Home extends State<Home> {
                               ? 'Sem jogadas úteis. Toque em Novas cartas.'
                               : 'Sem jogadas úteis. Tente desfazer.';
                         } else {
-                          g.from = next.$1;
-                          g.row = next.$2;
-                          g.target = next.$3;
+                          g.preview = next;
                         }
                       });
                     }),
@@ -389,7 +481,7 @@ class _Home extends State<Home> {
                                     title: const Text('Como jogar'),
                                     scrollable: true,
                                     content: Text(
-                                        'Complete ${decks * 4} sequências do rei ao ás, todas do mesmo naipe.\n\nArraste uma carta ou toque nela e depois no destino. Coloque o 6 sobre o 7, por exemplo. Uma coluna vazia aceita qualquer carta.\n\nPara mover um grupo, ele deve estar em ordem decrescente e ter um único naipe.\n\nDica marca as cartas em amarelo e o destino em verde. Toque em Mover para executar.\n\nNovas cartas coloca uma carta em cada coluna. Preencha as colunas vazias antes de distribuir.'),
+                                        'Complete ${decks * 4} sequências do rei ao ás, todas do mesmo naipe.\n\nArraste uma carta ou toque nela e depois no destino. Coloque o 6 sobre o 7, por exemplo. Uma coluna vazia aceita qualquer carta.\n\nPara mover um grupo, ele deve estar em ordem decrescente e ter um único naipe.\n\nDica marca as cartas em amarelo e o destino em verde. Selecione a origem e o destino ou arraste a carta.\n\nNovas cartas coloca uma carta em cada coluna. Preencha as colunas vazias antes de distribuir.'),
                                     actions: [
                                       TextButton(
                                           onPressed: () => Navigator.pop(c),
@@ -403,8 +495,9 @@ class _Home extends State<Home> {
                             : () {
                                 g.reset();
                                 if (s.deal()) {
-                                  change();
+                                  change('deal');
                                 } else {
+                                  effect('invalid');
                                   setState(() {
                                     suggestion = null;
                                     notice =
