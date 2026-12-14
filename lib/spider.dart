@@ -46,6 +46,8 @@ class Spider {
         s = [...stock],
         r = runs;
     history.add(() {
+      completed.clear();
+      revealed.clear();
       piles.setAll(0, old);
       hidden.setAll(0, h);
       stock
@@ -55,12 +57,20 @@ class Spider {
     });
   }
 
+  final completed = <(int, List<CardId>)>[];
+  final revealed = <int>{};
   void finish() {
+    completed.clear();
+    revealed.clear();
     for (int i = 0; i < piles.length; i++) {
       final p = piles[i];
       while (p.isNotEmpty) {
-        if (hidden[i] >= p.length) hidden[i] = p.length - 1;
+        if (hidden[i] >= p.length) {
+          hidden[i] = p.length - 1;
+          revealed.add(i);
+        }
         if (!movable(i, p.length - 13)) break;
+        completed.add((i, p.sublist(p.length - 13)));
         p.removeRange(p.length - 13, p.length);
         runs++;
       }

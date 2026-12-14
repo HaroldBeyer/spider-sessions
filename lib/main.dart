@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flame/game.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'board.dart';
+import 'encore.dart';
 import 'spider.dart';
 
 @JS('sessionTrack')
@@ -86,6 +87,7 @@ class _Home extends State<Home> {
   }
 
   void change([String event = 'move']) {
+    board!.animate(event);
     effect(event);
     if (s.won) {
       effect('win');
@@ -325,52 +327,55 @@ class _Home extends State<Home> {
         audio
       ]),
       Expanded(
-          child: s.won
-              ? Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.emoji_events, size: 72, color: color),
-                  const Text('Você venceu!', style: TextStyle(fontSize: 36)),
-                  FilledButton(
-                      onPressed: menu, child: const Text('Voltar aos álbuns'))
-                ]))
-              : Listener(
-                  onPointerDown: (e) {
-                    if (suggestion != null || notice.isNotEmpty) {
-                      setState(() {
-                        suggestion = null;
-                        notice = '';
-                      });
+          child: Stack(fit: StackFit.expand, children: [
+        IgnorePointer(
+            ignoring: s.won,
+            child: Listener(
+                onPointerDown: (e) {
+                  if (suggestion != null || notice.isNotEmpty) {
+                    setState(() {
+                      suggestion = null;
+                      notice = '';
+                    });
+                  }
+                  final preview = g.preview;
+                  g.down(e.localPosition);
+                  if (g.from >= 0) {
+                    effect('pick');
+                    if (preview != null &&
+                        g.from == preview.$1 &&
+                        g.row == preview.$2) {
+                      g.preview = preview;
+                      setState(() => notice =
+                          'Agora toque na coluna ${preview.$3 + 1}, em verde.');
                     }
-                    final preview = g.preview;
-                    g.down(e.localPosition);
-                    if (g.from >= 0) {
-                      effect('pick');
-                      if (preview != null &&
-                          g.from == preview.$1 &&
-                          g.row == preview.$2) {
-                        g.preview = preview;
-                        setState(() => notice =
-                            'Agora toque na coluna ${preview.$3 + 1}, em verde.');
-                      }
-                    }
-                  },
-                  onPointerMove: (e) {
-                    g.move(e.localPosition);
-                    if (g.drag != null) g.preview = null;
-                  },
-                  onPointerUp: (_) {
-                    final dragging = g.drag != null;
-                    final before = s.history.length;
-                    g.up();
-                    if (dragging && before == s.history.length) {
-                      effect('invalid');
-                      setState(() =>
-                          notice = 'Movimento inválido. Tente outra coluna.');
-                    }
-                  },
-                  onPointerCancel: (_) => g.reset(),
-                  behavior: HitTestBehavior.opaque,
-                  child: GameWidget(game: g))),
+                  }
+                },
+                onPointerMove: (e) {
+                  g.move(e.localPosition);
+                  if (g.drag != null) g.preview = null;
+                },
+                onPointerUp: (_) {
+                  final dragging = g.drag != null;
+                  final before = s.history.length;
+                  g.up();
+                  if (dragging && before == s.history.length) {
+                    effect('invalid');
+                    setState(() =>
+                        notice = 'Movimento inválido. Tente outra coluna.');
+                  }
+                },
+                onPointerCancel: (_) => g.reset(),
+                behavior: HitTestBehavior.opaque,
+                child: GameWidget(game: g))),
+        if (s.won)
+          Encore(
+              delay: g.finishAt,
+              color: color,
+              stats:
+                  '${s.runs} sequências • ${s.history.length} jogadas • ${time(clock.elapsed.inSeconds)}',
+              close: menu)
+      ])),
       if (!s.won) controls(g)
     ]);
   }
@@ -461,6 +466,7 @@ class _Home extends State<Home> {
                       g.reset();
                       effect('hint');
                       setState(() {
+                        g.skip();
                         final next = s.hint();
                         suggestion = next;
                         if (next == null) {
@@ -512,19 +518,21 @@ class _Home extends State<Home> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      body: Container(
-          decoration: BoxDecoration(
-              gradient: RadialGradient(
-                  center: const Alignment(0, -.55),
-                  radius: 1.1,
-                  colors: [
-                Color.lerp(const Color(0xff100c19), color, .21)!,
-                const Color(0xff090910)
-              ])),
-          child: Center(
-              child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1200),
-                  child: LayoutBuilder(
-                      builder: (_, box) =>
-                          playing ? table() : lobby(box.maxWidth))))));
+      body: SafeArea(
+          bottom: false,
+          child: Container(
+              decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                      center: const Alignment(0, -.55),
+                      radius: 1.1,
+                      colors: [
+                    Color.lerp(const Color(0xff100c19), color, .21)!,
+                    const Color(0xff090910)
+                  ])),
+              child: Center(
+                  child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1200),
+                      child: LayoutBuilder(
+                          builder: (_, box) =>
+                              playing ? table() : lobby(box.maxWidth)))))));
 }

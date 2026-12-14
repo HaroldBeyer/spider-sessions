@@ -32,6 +32,32 @@ class TableGame extends FlameGame {
   TableGame(this.s, this.theme, this.accent, this.changed);
   int from = -1, row = -1, target = -1;
   Offset? start, drag;
+  double elapsed = 0;
+  String action = 'opening';
+  double get dealTime => action == 'opening'
+      ? 0.94
+      : action == 'deal'
+          ? 0.78
+          : 0;
+  double get collectTime => s.completed.isEmpty ? 0 : .98;
+  double get finishAt =>
+      dealTime + collectTime + (s.revealed.isEmpty ? 0 : .32);
+  void animate(String event) {
+    action = event;
+    elapsed = 0;
+  }
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    elapsed += min(dt, .065);
+  }
+
+  double unit(double x) => x.clamp(0.0, 1.0);
+  void skip() {
+    elapsed = max(elapsed, finishAt);
+  }
+
   double get pitch => size.x / s.piles.length;
   double get w => pitch * .92;
   bool get portrait => size.y > size.x * .93 && size.x < 720;
@@ -53,6 +79,7 @@ class TableGame extends FlameGame {
   }
 
   void down(Offset p) {
+    skip();
     start = null;
     target = -1;
     final i = (p.dx / pitch).floor();
@@ -100,27 +127,29 @@ class TableGame extends FlameGame {
     final c = canvas;
     final brush = Paint();
     final radius = Radius.circular(w * .065);
-    void card(int i, int j) {
+    void card(int i, int j,
+        {CardId? extra, bool faceDown = false, double? top}) {
       final p = s.piles[i];
-      final rect = Rect.fromLTWH(i * pitch + pitch * .04, y(i, j), w, h);
+      final rect = Rect.fromLTWH(i * pitch + pitch * .04, top ?? y(i, j), w, h);
       final shape = RRect.fromRectAndRadius(rect, radius);
       final src = preview?.$1 ?? from, destCol = preview?.$3 ?? target;
       final active = i == src && j >= (preview?.$2 ?? row) ||
           i == destCol && j == p.length - 1 ||
           i == destCol && p.isEmpty;
-      final back = j < s.hidden[i];
+      final back = faceDown || (extra == null && j < s.hidden[i]);
+      final empty = p.isEmpty && extra == null;
       c.drawRRect(
           shape.shift(const Offset(0, 2)), Paint()..color = Colors.black54);
       c.drawRRect(
           shape,
           brush
-            ..color = p.isEmpty
+            ..color = empty
                 ? accent.withOpacity(.12)
                 : back
                     ? const Color(0xff191422)
                     : Color.lerp(Colors.white, accent, .085)!);
-      if (p.isNotEmpty) {
-        final v = p[j];
+      if (!empty) {
+        final v = extra ?? p[j];
         if (back) {
           cover(
               c,
@@ -247,15 +276,109 @@ class TableGame extends FlameGame {
             ..strokeWidth = (active ? 3 : 1)
             ..color = active
                 ? (i == destCol ? Colors.greenAccent : Colors.amberAccent)
-                : back || p.isEmpty
+                : back || empty
                     ? accent.withOpacity(.64)
                     : Colors.black38);
     }
 
-    for (int i = 0; i < s.piles.length; i++) {
-      for (int j = 0; j < max(1, s.piles[i].length); j++) {
-        if (drag == null || i != from || j < row) card(i, j);
+    final flying = <VoidCallback>[];
+    void flight(int i, int j, double top, double startTime, double duration,
+        {CardId? extra}) {
+      final t = unit((elapsed - startTime) / duration);
+      if (t == 0) return;
+      if (t == 1) {
+        card(i, j, top: top, extra: extra);
+        return;
       }
+      flying.add(() {
+        final end = Offset((i + .5) * pitch, top + h / 2);
+        final pos = Offset.lerp(Offset(size.x * .82, size.y - h * .1), end,
+            Curves.easeOutCubic.transform(t))!;
+        c.save();
+        c.translate(pos.dx, pos.dy - sin(pi * t) * size.y * .07);
+        c.rotate((1 - t) * .26);
+        c.scale(max(.025, cos(pi * t).abs()), 1);
+        c.translate(-end.dx, -end.dy);
+        card(i, j, top: top, faceDown: t < .5, extra: extra);
+        c.restore();
+      });
+    }
+
+    for (int i = 0; i < s.piles.length; i++) {
+      final pile = s.piles[i];
+      for (int j = 0; j < max(1, pile.length); j++) {
+        if (drag != null && i == from && j >= row) continue;
+        final top = y(i, j);
+        if (elapsed < dealTime && action == 'opening') {
+          flight(i, j, top, (j * s.piles.length + i) * .011, .32);
+        } else if (elapsed < dealTime &&
+            j == pile.length - 1 &&
+            !s.completed.any((r) => r.$1 == i)) {
+          flight(i, j, top, i * .05, .32);
+        } else if (j == pile.length - 1 &&
+            s.revealed.contains(i) &&
+            elapsed < finishAt) {
+          final t = unit((elapsed - dealTime - collectTime) / .32);
+          final x = (i + .5) * pitch;
+          c.save();
+          c.translate(x, 0);
+          c.scale(max(.02, cos(pi * t).abs()), 1);
+          c.translate(-x, 0);
+          card(i, j, faceDown: t < .5);
+          c.restore();
+        } else {
+          card(i, j);
+        }
+      }
+    }
+    if (s.completed.isNotEmpty && elapsed < dealTime + collectTime) {
+      final age = elapsed - dealTime;
+      for (final run in s.completed) {
+        final i = run.$1;
+        final base =
+            min(y(i, s.piles[i].length), max(6.0, size.y - h - 12 * step(i)));
+        final gap = min(step(i), (size.y - base - h) / 12);
+        for (int j = 0; j < 13; j++) {
+          final top = base + gap * j;
+          if (age < 0 && j == 12) {
+            flight(i, j, top, i * .05, .32, extra: run.$2[j]);
+            continue;
+          }
+          final t = unit((age - .035 * (12 - j)) / .52);
+          if (t >= 1) continue;
+          final p = Curves.easeInOut.transform(t);
+          final origin = Offset((i + .5) * pitch, top + h / 2);
+          final dest = Offset.lerp(origin, Offset(size.x * .88, -h * .15), p)!;
+          c.save();
+          c.translate(dest.dx, dest.dy - 60 * sin(pi * t));
+          c.rotate(t * .5);
+          c.scale(1 - p * .86);
+          c.translate(-origin.dx, -origin.dy);
+          card(i, j, extra: run.$2[j], top: top);
+          c.restore();
+        }
+      }
+      if (age > 0) {
+        final label = TextPainter(
+            text: TextSpan(
+                text: 'Sequência completa!',
+                style: TextStyle(
+                    fontSize: min(32.0, size.x * .068),
+                    fontWeight: FontWeight.w900,
+                    color: accent,
+                    shadows: const [Shadow(blurRadius: 10)])),
+            textDirection: TextDirection.ltr)
+          ..layout();
+        final pos = Offset((size.x - label.width) / 2, size.y * .67 - age * 22);
+        c.drawRRect(
+            RRect.fromRectAndRadius(
+                (pos & label.size).inflate(9), const Radius.circular(12)),
+            Paint()..color = Colors.black87);
+        label.paint(c, pos);
+      }
+    }
+    for (final draw in flying) {
+      draw();
     }
     if (drag != null && from >= 0) {
       c.save();
