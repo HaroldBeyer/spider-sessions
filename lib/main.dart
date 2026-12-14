@@ -18,6 +18,10 @@ Future<void> main() async {
               (await rootBundle.load('art.png')).buffer.asUint8List()))
           .getNextFrame())
       .image;
+  rock = (await (await ui.instantiateImageCodec(
+              (await rootBundle.load('rock.png')).buffer.asUint8List()))
+          .getNextFrame())
+      .image;
   runApp(MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Spider Sessions',
@@ -54,6 +58,8 @@ class _Home extends State<Home> {
   int index = 0, decks = 2, suits = 1;
   bool sound = true, playing = false;
   TableGame? board;
+  (int, int, int)? suggestion;
+  String notice = '';
   Spider get s => board!.s;
   final clock = Stopwatch();
   Color get color => Color(colors[index]);
@@ -71,6 +77,8 @@ class _Home extends State<Home> {
   }
 
   void change() {
+    suggestion = null;
+    notice = '';
     if (s.won) {
       clock.stop();
       prefs.setInt('wins', stat('wins') + 1);
@@ -83,6 +91,8 @@ class _Home extends State<Home> {
   }
 
   void begin() {
+    suggestion = null;
+    notice = '';
     prefs.setInt('games', stat('games') + 1);
     board = TableGame(Spider(decks, suits), index, color, change);
     clock
@@ -206,6 +216,15 @@ class _Home extends State<Home> {
                 choices('Baralhos', [1, 2], decks, (x) => decks = x),
                 choices('Naipes', [1, 2, 4], suits, (x) => suits = x)
               ]),
+              const SizedBox(height: 10),
+              Text(
+                  decks == 1
+                      ? 'Rápido • 52 cartas • 7 colunas • 4 sequências'
+                      : 'Clássico • 104 cartas • 10 colunas • 8 sequências',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: color, fontWeight: FontWeight.bold)),
+              const Text('Mais naipes aumentam a dificuldade.',
+                  textAlign: TextAlign.center),
               const SizedBox(height: 22),
               FilledButton.icon(
                   style: FilledButton.styleFrom(
@@ -255,58 +274,147 @@ class _Home extends State<Home> {
                       onPressed: menu, child: const Text('Voltar aos álbuns'))
                 ]))
               : Listener(
-                  onPointerDown: (e) => g.down(e.localPosition),
+                  onPointerDown: (e) {
+                    if (suggestion != null || notice.isNotEmpty) {
+                      setState(() {
+                        suggestion = null;
+                        notice = '';
+                      });
+                    }
+                    g.down(e.localPosition);
+                  },
                   onPointerMove: (e) => g.move(e.localPosition),
                   onPointerUp: (_) => g.up(),
                   onPointerCancel: (_) => g.reset(),
                   behavior: HitTestBehavior.opaque,
                   child: GameWidget(game: g))),
-      if (!s.won)
-        SafeArea(
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          icon(Icons.undo, 'Desfazer', () {
-            g.reset();
-            if (s.history.isNotEmpty) {
-              s.history.removeLast()();
-              change();
-            }
-          }),
-          icon(Icons.lightbulb_outline, 'Dica', () {
-            g.reset();
-            final h = s.hint();
-            if (h == null) {
-              message(s.stock.isEmpty
-                  ? 'Tente desfazer uma jogada.'
-                  : 'Distribua outra rodada.');
-            } else {
-              g.from = h.$1;
-              g.row = h.$2;
-              g.target = h.$3;
-              message('Coluna ${h.$1 + 1} → coluna ${h.$3 + 1}');
-            }
-          }),
-          icon(
-              Icons.help_outline,
-              'Regras',
-              () => message(
-                  'Empilhe em ordem decrescente. Mova grupos do mesmo naipe. Complete do K ao A.')),
-          FilledButton.icon(
-              style: FilledButton.styleFrom(
-                  backgroundColor: color, foregroundColor: Colors.black),
-              onPressed: s.stock.isEmpty
-                  ? null
-                  : () {
-                      g.reset();
-                      if (s.deal()) {
-                        change();
-                      } else {
-                        message('Preencha as colunas vazias primeiro.');
-                      }
-                    },
-              icon: const Icon(Icons.layers),
-              label: Text('Distribuir  ·  ${s.stock.length ~/ s.piles.length}'))
-        ]))
+      if (!s.won) controls(g)
     ]);
+  }
+
+  Widget controls(TableGame g) {
+    final h = suggestion;
+    final rounds = s.stock.length ~/ s.piles.length;
+    final empty = s.piles.any((p) => p.isEmpty);
+    final compact = MediaQuery.sizeOf(context).height < 460;
+    Widget action(IconData icon, String name, VoidCallback? fn,
+            {bool primary = false}) =>
+        Expanded(
+            flex: primary ? 15 : 10,
+            child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: FilledButton(
+                    onPressed: fn,
+                    style: FilledButton.styleFrom(
+                        backgroundColor: primary ? color : Colors.white12,
+                        foregroundColor: primary ? Colors.black : Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(13))),
+                    child: SizedBox(
+                        height: compact ? 46 : 62,
+                        child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(icon, size: compact ? 18 : 23),
+                              FittedBox(
+                                  child: Text(name,
+                                      maxLines: 1,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold)))
+                            ])))));
+    return SafeArea(
+        top: false,
+        child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 650),
+            child: Padding(
+                padding: const EdgeInsets.fromLTRB(5, 0, 5, 5),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Padding(
+                      padding: EdgeInsets.symmetric(vertical: compact ? 1 : 9),
+                      child: Text(
+                          h != null
+                              ? 'Coluna ${h.$1 + 1} → ${h.$3 + 1}  •  Toque no verde ou em Mover'
+                              : notice.isNotEmpty
+                                  ? notice
+                                  : rounds == 0
+                                      ? 'Todas as cartas já estão na mesa.'
+                                      : empty
+                                          ? 'Preencha as colunas vazias para receber cartas.'
+                                          : 'Novas cartas • 1 por coluna • $rounds ${rounds == 1 ? "rodada restante" : "rodadas restantes"}',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              fontSize: 13,
+                              color: h != null ? Colors.greenAccent : color))),
+                  Row(children: [
+                    action(
+                        Icons.undo,
+                        'Desfazer',
+                        s.history.isEmpty
+                            ? null
+                            : () {
+                                g.reset();
+                                s.history.removeLast()();
+                                change();
+                              }),
+                    action(
+                        h == null ? Icons.lightbulb_outline : Icons.play_arrow,
+                        h == null ? 'Dica' : 'Mover', () {
+                      g.reset();
+                      if (h != null) {
+                        s.move(h.$1, h.$2, h.$3);
+                        change();
+                        return;
+                      }
+                      setState(() {
+                        final next = s.hint();
+                        suggestion = next;
+                        if (next == null) {
+                          notice = rounds > 0 && !empty
+                              ? 'Sem jogadas úteis. Toque em Novas cartas.'
+                              : 'Sem jogadas úteis. Tente desfazer.';
+                        } else {
+                          g.from = next.$1;
+                          g.row = next.$2;
+                          g.target = next.$3;
+                        }
+                      });
+                    }),
+                    action(
+                        Icons.help_outline,
+                        'Regras',
+                        () => showDialog<void>(
+                            context: context,
+                            builder: (c) => AlertDialog(
+                                    title: const Text('Como jogar'),
+                                    scrollable: true,
+                                    content: Text(
+                                        'Complete ${decks * 4} sequências do rei ao ás, todas do mesmo naipe.\n\nArraste uma carta ou toque nela e depois no destino. Coloque o 6 sobre o 7, por exemplo. Uma coluna vazia aceita qualquer carta.\n\nPara mover um grupo, ele deve estar em ordem decrescente e ter um único naipe.\n\nDica marca as cartas em amarelo e o destino em verde. Toque em Mover para executar.\n\nNovas cartas coloca uma carta em cada coluna. Preencha as colunas vazias antes de distribuir.'),
+                                    actions: [
+                                      TextButton(
+                                          onPressed: () => Navigator.pop(c),
+                                          child: const Text('Entendi'))
+                                    ]))),
+                    action(
+                        Icons.layers,
+                        rounds == 0 ? 'Sem cartas' : 'Novas cartas',
+                        rounds == 0
+                            ? null
+                            : () {
+                                g.reset();
+                                if (s.deal()) {
+                                  change();
+                                } else {
+                                  setState(() {
+                                    suggestion = null;
+                                    notice =
+                                        'Coloque uma carta em cada coluna vazia primeiro.';
+                                  });
+                                }
+                              },
+                        primary: true)
+                  ])
+                ]))));
   }
 
   @override

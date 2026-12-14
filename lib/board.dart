@@ -5,6 +5,7 @@ import 'package:flame/game.dart';
 import 'spider.dart';
 
 late ui.Image atlas;
+late ui.Image rock;
 void cover(Canvas c, Rect dest, int id) {
   final w = atlas.width / 3, h = atlas.height / 4;
   c.drawImageRect(
@@ -33,7 +34,7 @@ class TableGame extends FlameGame {
   Offset? start, drag;
   double get pitch => size.x / s.piles.length;
   double get w => pitch * .92;
-  double get h => w * 1.41;
+  double get h => min(w * (theme == 6 ? 1.46 : 1.41), size.y * .73);
   double step(int i) => min(
       max(19.0, w * .31),
       max(
@@ -48,7 +49,7 @@ class TableGame extends FlameGame {
   }
 
   void down(Offset p) {
-    start = p;
+    start = null;
     target = -1;
     final i = (p.dx / pitch).floor();
     if (i < 0 || i >= s.piles.length) return;
@@ -197,11 +198,29 @@ class TableGame extends FlameGame {
                 brush);
           }
           c.restore();
-          cover(
-              c,
-              Rect.fromLTWH(rect.left + w * .045, rect.bottom - w * .96,
-                  w * .91, w * .91),
-              theme == 6 ? 6 + (v.rank - 1) % 6 : theme);
+          final area = Rect.fromLTRB(
+              rect.left + w * .035,
+              rect.top + label.height + 3,
+              rect.right - w * .035,
+              rect.bottom - w * .04);
+          if (!area.isEmpty) {
+            final id = (v.rank - 1) % 6;
+            final sw = rock.width / 3, sh = rock.height / 2;
+            final bounds = theme == 6 ? Size(sw, sh) : const Size.square(1);
+            final dest = Alignment.center.inscribe(
+                applyBoxFit(BoxFit.contain, bounds, area.size).destination,
+                area);
+            if (theme == 6) {
+              c.drawRect(area, Paint()..color = const Color(0xff16090c));
+              c.drawImageRect(
+                  rock,
+                  Rect.fromLTWH(id % 3 * sw, id ~/ 3 * sh, sw, sh).deflate(3),
+                  dest,
+                  Paint()..filterQuality = FilterQuality.medium);
+            } else {
+              cover(c, dest, theme);
+            }
+          }
         }
       }
       c.drawRRect(
@@ -210,7 +229,7 @@ class TableGame extends FlameGame {
             ..style = PaintingStyle.stroke
             ..strokeWidth = (active ? 3 : 1)
             ..color = active
-                ? Colors.amberAccent
+                ? (i == target ? Colors.greenAccent : Colors.amberAccent)
                 : back || p.isEmpty
                     ? accent.withOpacity(.64)
                     : Colors.black38);
