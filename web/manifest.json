@@ -5,7 +5,7 @@
     "display": "standalone",
     "background_color": "#100c19",
     "theme_color": "#100c19",
-    "description": "Paciência Spider com sete trilhas chiptune.",
+    "description": "Paciência Spider com sete temas musicais.",
     "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
@@ -33,4 +33,3 @@
         }
     ]
 }
-

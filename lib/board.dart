@@ -34,15 +34,17 @@ class TableGame extends FlameGame {
   Offset? start, drag;
   double get pitch => size.x / s.piles.length;
   double get w => pitch * .92;
-  double get h => min(w * (theme == 6 ? 1.46 : 1.41), size.y * .73);
+  bool get portrait => size.y > size.x * .93 && size.x < 720;
+  double get h => min(w * (portrait ? 2.45 : 1.55), size.y * .65);
+  double get fold => min(w * .15, max(3.0, (size.y - h - 12) / 9));
   double step(int i) => min(
-      max(19.0, w * .31),
+      max(portrait ? 29.0 : 19.0, w * .31),
       max(
           2.0,
-          (size.y - h - 12 - s.hidden[i] * w * .105) /
+          (size.y - h - 12 - s.hidden[i] * fold) /
               max(1, s.piles[i].length - s.hidden[i] - 1)));
   double y(int i, int j) =>
-      6 + min(j, s.hidden[i]) * w * .105 + max(0, j - s.hidden[i]) * step(i);
+      6 + min(j, s.hidden[i]) * fold + max(0, j - s.hidden[i]) * step(i);
   (int, int, int)? preview;
   void reset() {
     preview = null;
@@ -122,8 +124,8 @@ class TableGame extends FlameGame {
         if (back) {
           cover(
               c,
-              Rect.fromLTWH(
-                  rect.left + w * .04, rect.top + w * .24, w * .92, w * .92),
+              Rect.fromLTWH(rect.left + w * .04, rect.center.dy - w * .46,
+                  w * .92, w * .92),
               theme);
         } else {
           final rank = [
@@ -154,58 +156,70 @@ class TableGame extends FlameGame {
                   style: TextStyle(
                       color: ink,
                       fontSize:
-                          min(w * .365, min(max(16.0, w * .24), step(i) * .89)),
+                          min(w * .406, min(max(20.0, w * .24), step(i) * .89)),
                       height: 1,
                       fontWeight: FontWeight.w900)),
               textDirection: TextDirection.ltr)
             ..layout();
-          label.paint(c, rect.topLeft + Offset(w * .055, 1));
-          final r = label.height * .43;
-          c.save();
-          c.translate(rect.left + w * .08 + label.width + r,
-              rect.top + 1 + label.height * .56);
-          c.scale(r);
-          final pip = Path();
-          if (v.suit == 3) {
-            pip
-              ..moveTo(0, -1)
-              ..lineTo(.78, 0)
-              ..lineTo(0, 1)
-              ..lineTo(-.78, 0)
-              ..close();
-          } else if (v.suit == 2) {
-            for (final o in [
-              const Offset(0, -.52),
-              const Offset(-.47, .12),
-              const Offset(.47, .12)
-            ]) {
-              pip.addOval(Rect.fromCircle(center: o, radius: .48));
+          void corner() {
+            label.paint(c, rect.topLeft + Offset(w * .055, 1));
+            final r = label.height * .43;
+            c.save();
+            c.translate(rect.left + w * .08 + label.width + r,
+                rect.top + 1 + label.height * .56);
+            c.scale(r);
+            final pip = Path();
+            if (v.suit == 3) {
+              pip
+                ..moveTo(0, -1)
+                ..lineTo(.78, 0)
+                ..lineTo(0, 1)
+                ..lineTo(-.78, 0)
+                ..close();
+            } else if (v.suit == 2) {
+              for (final o in [
+                const Offset(0, -.52),
+                const Offset(-.47, .12),
+                const Offset(.47, .12)
+              ]) {
+                pip.addOval(Rect.fromCircle(center: o, radius: .48));
+              }
+            } else {
+              if (v.suit == 1) c.scale(1, -1);
+              pip
+                ..moveTo(0, -1)
+                ..cubicTo(.26, -.64, 1, -.28, .93, .24)
+                ..cubicTo(.88, .7, .33, .79, 0, .4)
+                ..cubicTo(-.33, .79, -.88, .7, -.93, .24)
+                ..cubicTo(-1, -.28, -.26, -.64, 0, -1);
             }
-          } else {
-            if (v.suit == 1) c.scale(1, -1);
-            pip
-              ..moveTo(0, -1)
-              ..cubicTo(.26, -.64, 1, -.28, .93, .24)
-              ..cubicTo(.88, .7, .33, .79, 0, .4)
-              ..cubicTo(-.33, .79, -.88, .7, -.93, .24)
-              ..cubicTo(-1, -.28, -.26, -.64, 0, -1);
+            c.drawPath(pip, brush..color = ink);
+            if (v.suit.isEven) {
+              c.drawPath(
+                  Path()
+                    ..moveTo(0, 0)
+                    ..lineTo(.37, 1)
+                    ..lineTo(-.37, 1)
+                    ..close(),
+                  brush);
+            }
+            c.restore();
           }
-          c.drawPath(pip, brush..color = ink);
-          if (v.suit.isEven) {
-            c.drawPath(
-                Path()
-                  ..moveTo(0, 0)
-                  ..lineTo(.37, 1)
-                  ..lineTo(-.37, 1)
-                  ..close(),
-                brush);
+
+          corner();
+          if (portrait) {
+            c.save();
+            c.translate(rect.center.dx, rect.center.dy);
+            c.rotate(pi);
+            c.translate(-rect.center.dx, -rect.center.dy);
+            corner();
+            c.restore();
           }
-          c.restore();
           final area = Rect.fromLTRB(
               rect.left + w * .035,
               rect.top + label.height + 3,
               rect.right - w * .035,
-              rect.bottom - w * .04);
+              rect.bottom - (portrait ? label.height + 3 : w * .04));
           if (!area.isEmpty) {
             final id = (v.rank - 1) % 6;
             final sw = rock.width / 3, sh = rock.height / 2;
