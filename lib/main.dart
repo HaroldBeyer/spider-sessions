@@ -17,14 +17,20 @@ late SharedPreferences prefs;
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   prefs = await SharedPreferences.getInstance();
-  atlas = (await (await ui.instantiateImageCodec(
-              (await rootBundle.load('art.png')).buffer.asUint8List()))
-          .getNextFrame())
-      .image;
-  rock = (await (await ui.instantiateImageCodec(
-              (await rootBundle.load('rock.png')).buffer.asUint8List()))
-          .getNextFrame())
-      .image;
+  Future<ui.Image> load(String path) async {
+    final data = await rootBundle.load(path);
+    final codec = await ui.instantiateImageCodec(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+    final frame = await codec.getNextFrame();
+    codec.dispose();
+    return frame.image;
+  }
+
+  final sheets = await Future.wait(
+      ['art.png', 'court-dark.png', 'court-live.png'].map(load));
+  atlas = sheets[0];
+  courtDark = sheets[1];
+  courtLive = sheets[2];
   runApp(MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Spider Sessions',

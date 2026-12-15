@@ -5,7 +5,26 @@ import 'package:flame/game.dart';
 import 'spider.dart';
 
 late ui.Image atlas;
-late ui.Image rock;
+late ui.Image courtDark, courtLive;
+const typefaces = [
+  "GrenzeGotisch",
+  "MetalMania",
+  "MedievalSharp",
+  "Orbitron",
+  "Monoton",
+  "Bungee",
+  "NewRocker"
+];
+const shades = [
+  0xff421764,
+  0xff19202c,
+  0xff124431,
+  0xff074662,
+  0xff651052,
+  0xff58310a,
+  0xff421127
+];
+
 void cover(Canvas c, Rect dest, int id) {
   final w = atlas.width / 3, h = atlas.height / 4;
   c.drawImageRect(
@@ -157,6 +176,18 @@ class TableGame extends FlameGame {
                   w * .92, w * .92),
               theme);
         } else {
+          final shade = Color(shades[theme]);
+          c.drawRRect(
+              shape,
+              Paint()
+                ..shader = LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color.lerp(Colors.white, accent, .13)!,
+                      Colors.white,
+                      Color.lerp(Colors.white, accent, .38)!
+                    ]).createShader(rect));
           final rank = [
             '',
             'A',
@@ -174,9 +205,9 @@ class TableGame extends FlameGame {
             'K'
           ][v.rank];
           final ink = [
-            const Color(0xff201633),
+            shade,
             const Color(0xffc01742),
-            const Color(0xff006857),
+            const Color(0xff006855),
             const Color(0xffab3900)
           ][v.suit];
           final label = TextPainter(
@@ -249,22 +280,59 @@ class TableGame extends FlameGame {
               rect.top + label.height + 3,
               rect.right - w * .035,
               rect.bottom - (portrait ? label.height + 3 : w * .04));
+          label.dispose();
           if (!area.isEmpty) {
-            final id = (v.rank - 1) % 6;
-            final sw = rock.width / 3, sh = rock.height / 2;
-            final bounds = theme == 6 ? Size(sw, sh) : const Size.square(1);
-            final dest = Alignment.center.inscribe(
-                applyBoxFit(BoxFit.contain, bounds, area.size).destination,
-                area);
-            if (theme == 6) {
-              c.drawRect(area, Paint()..color = const Color(0xff16090c));
-              c.drawImageRect(
-                  rock,
-                  Rect.fromLTWH(id % 3 * sw, id ~/ 3 * sh, sw, sh).deflate(3),
-                  dest,
+            if (v.rank >= 11) {
+              final sheet = theme < 4 ? courtDark : courtLive;
+              final sw = sheet.width / 3,
+                  sh = sheet.height / (theme < 4 ? 4 : 3);
+              final source =
+                  Rect.fromLTWH((v.rank - 11) * sw, (theme % 4) * sh, sw, sh)
+                      .deflate(3);
+              final side = min(area.width, area.height);
+              final dest = Rect.fromCenter(
+                  center: area.center, width: side, height: side);
+              c.drawImageRect(sheet, source, dest,
                   Paint()..filterQuality = FilterQuality.medium);
             } else {
-              cover(c, dest, theme);
+              final border = Paint()
+                ..color = shade.withOpacity(.33)
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = max(.7, w * .012);
+              final frame = area.deflate(w * .05);
+              if (!frame.isEmpty) {
+                final radius = [.25, .01, .14, 0, .4, .32, .045][theme] * w;
+                c.drawRRect(
+                    RRect.fromRectAndRadius(frame, Radius.circular(radius)),
+                    border);
+                if (theme == 0 || theme == 2 || theme == 4) {
+                  c.drawOval(frame.deflate(w * .03),
+                      border..color = shade.withOpacity(.12));
+                }
+              }
+              final glyph = TextPainter(
+                  text: TextSpan(
+                      text: rank,
+                      style: TextStyle(
+                          fontFamily: typefaces[theme],
+                          fontSize: w * .75,
+                          color: ink,
+                          height: 1.16,
+                          fontWeight: theme == 0 || theme == 3
+                              ? FontWeight.w700
+                              : FontWeight.normal)),
+                  textDirection: TextDirection.ltr)
+                ..layout();
+              final scale = min(
+                  1.0,
+                  min(area.width * .77 / glyph.width,
+                      area.height * .78 / glyph.height));
+              c.save();
+              c.translate(area.center.dx, area.center.dy);
+              c.scale(scale);
+              glyph.paint(c, Offset(-glyph.width / 2, -glyph.height / 2));
+              c.restore();
+              glyph.dispose();
             }
           }
         }

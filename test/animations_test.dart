@@ -12,7 +12,8 @@ void main() {
       (tester) async {
     final recorder = ui.PictureRecorder();
     Canvas(recorder).drawColor(Colors.purple, BlendMode.src);
-    rock = atlas = recorder.endRecording().toImageSync(120, 160);
+    courtDark =
+        courtLive = atlas = recorder.endRecording().toImageSync(120, 160);
     final s = Spider(2, 1);
     final game = TableGame(s, 6, Colors.purple, () {});
     game.onGameResize(Vector2(390, 640));
