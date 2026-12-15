@@ -64,6 +64,36 @@
     if(voice==='steel'||voice==='nylon')brush(out,t,2400,.052,vol*.25);
     if(voice==='felt'||soft)tone(out,t,f*1.003,duration*.87,vol*.35,.035);
   }
+  // Breathy attack and vowel resonances for a descending cartoon laugh.
+  function heckle(out,t){
+    [246,285,235,202,163].forEach((pitch,i)=>{
+      const start=t+[0,.19,.37,.53,.74][i], length=i===4?.31:.17;
+      brush(out,start,1700,.117,.23,.015);
+      const voice=ctx.createOscillator();
+      voice.type='sawtooth';
+      voice.frequency.setValueAtTime(pitch*.86,start);
+      voice.frequency.linearRampToValueAtTime(pitch*1.12,start+.045);
+      voice.frequency.exponentialRampToValueAtTime(pitch*.68,start+length);
+      for(const [hz,level] of [[760,.47],[1180,.37],[2650,.15]]){
+        const vowel=ctx.createBiquadFilter();
+        vowel.type='bandpass';
+        vowel.Q.value=5;
+        vowel.frequency.value=hz-i*25;
+        voice.connect(vowel).connect(envelope(out,start+.019,.032,length,level));
+      }
+      voice.start(start);voice.stop(start+length);
+    });
+    // A fluttering low rasp with a short squeak after the pause.
+    const tail=t+1.18;
+    for(let i=0;i<28;i++){
+      const at=tail+i*.014+i*i*.00042;
+      const pitch=155-i*3+Math.sin(i*1.84)*26;
+      tone(out,at,pitch,.058,.24,.002,pitch*.45);
+      brush(out,at,550+i*7,.054,.33);
+    }
+    tone(out,tail+.85,221,.105,.17,.004,78);
+    brush(out,tail+.85,690,.095,.25);
+  }
   window.sessionEffect=(kind,count=1)=>{
     if(kind==='mute'){fade(effects);effects=null;return;}
     if(!ready())return;
@@ -74,6 +104,7 @@
       brush(effects,time+.035,1250,.058,level*.78);
       tone(effects,time+.039,218+Math.random()*36,.06,level*.35,.002,98);
     };
+    if(kind==='loss')return heckle(effects,t+.22);
     if(kind==='deal'){
       for(let i=0;i<count;i++)slide(t+i*.052,.22);
     }else if(kind==='pick')brush(effects,t,4250,.085,.23,.012);
@@ -83,12 +114,11 @@
     else {
       const phrase={
         hint:[76,83],run:[67,71,74,79],win:[60,64,67,72,76,79,84],
-        loss:[62,57,53,50]
       }[kind];
       if(!phrase)return;
       const delay=kind==='hint'?0:.16;
-      phrase.forEach((key,i)=>note(effects,t+delay+i*(kind==='loss'?.23:.117),
-        key,kind==='hint'?.6:1.75,.115,kind==='loss'?'felt':'bell'));
+      phrase.forEach((key,i)=>note(effects,t+delay+i*.117,
+        key,kind==='hint'?.6:1.75,.115,'bell'));
       if(kind==='win') [48,55,64].forEach(k=>note(effects,t+.86,k,3,.09));
     }
   };
