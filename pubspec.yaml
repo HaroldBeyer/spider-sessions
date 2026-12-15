@@ -20,26 +20,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  assets: [art.png, court-dark.png, court-live.png]
-  fonts:
-    - family: GrenzeGotisch
-      fonts:
-        - asset: fonts/GrenzeGotisch.ttf
-    - family: MetalMania
-      fonts:
-        - asset: fonts/MetalMania.ttf
-    - family: MedievalSharp
-      fonts:
-        - asset: fonts/MedievalSharp.ttf
-    - family: Orbitron
-      fonts:
-        - asset: fonts/Orbitron.ttf
-    - family: Monoton
-      fonts:
-        - asset: fonts/Monoton.ttf
-    - family: Bungee
-      fonts:
-        - asset: fonts/Bungee.ttf
-    - family: NewRocker
-      fonts:
-        - asset: fonts/NewRocker.ttf
+  assets: [art.png, court-dark.png, court-live.png, fonts/]
+

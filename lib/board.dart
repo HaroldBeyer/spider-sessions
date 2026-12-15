@@ -314,7 +314,7 @@ class TableGame extends FlameGame {
                   text: TextSpan(
                       text: rank,
                       style: TextStyle(
-                          fontFamily: typefaces[theme],
+                          fontFamily: 'Deck${typefaces[theme]}',
                           fontSize: w * .75,
                           color: ink,
                           height: 1.16,

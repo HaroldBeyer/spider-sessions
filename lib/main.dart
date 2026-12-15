@@ -26,8 +26,14 @@ Future<void> main() async {
     return frame.image;
   }
 
+  final fonts = Future.wait(typefaces.map((name) async {
+    final loader = FontLoader('Deck$name')
+      ..addFont(rootBundle.load('fonts/$name.ttf'));
+    await loader.load();
+  }));
   final sheets = await Future.wait(
       ['art.png', 'court-dark.png', 'court-live.png'].map(load));
+  await fonts;
   atlas = sheets[0];
   courtDark = sheets[1];
   courtLive = sheets[2];
