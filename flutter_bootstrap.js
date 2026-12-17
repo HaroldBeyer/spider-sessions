@@ -9,6 +9,7 @@ if (!window._flutter) {
 _flutter.buildConfig = {"engineRevision":"edd8546116457bdf1c5bdfb13ecb9463d2bb5ed4","builds":[{"compileTarget":"dart2js","renderer":"canvaskit","mainJsPath":"main.dart.js"}]};
 
 _flutter.buildConfig.builds.forEach(build => {
-  if (build.mainJsPath) build.mainJsPath += '?v=51';
+  if (build.mainJsPath) build.mainJsPath += '?v=6';
 });
 _flutter.loader.load();
+

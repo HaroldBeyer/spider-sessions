@@ -31,11 +31,38 @@
 
   <title>Spider Sessions</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    html, body { margin: 0; overflow: hidden; overscroll-behavior-x: none; background: #100c19; }
+    html.playing, html.playing body, html.playing flutter-view {
+      touch-action: none;
+      overscroll-behavior: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+  </style>
+  <script>
+    // Keep native horizontal navigation from taking over card drags in WebKit.
+    window.setTableActive = active => document.documentElement.classList.toggle('playing', active);
+    let origin;
+    document.addEventListener('touchstart', event => {
+      origin = null;
+      if (!document.documentElement.classList.contains('playing') || event.touches.length !== 1) return;
+      const {clientX:x,clientY:y} = event.touches[0];
+      origin = {x,y};
+      if (event.cancelable && Math.min(x,innerWidth-x)<24) event.preventDefault();
+    }, {capture:true, passive:false});
+    document.addEventListener('touchmove', event => {
+      if (!origin || !event.cancelable || event.touches.length !== 1) return;
+      const p=event.touches[0];
+      if (Math.abs(p.clientX-origin.x)>Math.abs(p.clientY-origin.y)) event.preventDefault();
+    }, {capture:true, passive:false});
+  </script>
 </head>
 <body style="background:#0d0b13"><script src="music.js?v=5"></script>
-  <script src="flutter_bootstrap.js?v=51" async></script>
+  <script src="flutter_bootstrap.js?v=6" async></script>
 </body>
 </html>
+
 
 
 
