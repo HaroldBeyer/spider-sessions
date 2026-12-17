@@ -6,9 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:flame/game.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'board.dart';
+import 'progress.dart';
 import 'encore.dart';
 import 'spider.dart';
 
+@JS('setTableActive')
+external void setTableActive(bool active);
 @JS('sessionTrack')
 external void track(int index);
 @JS('sessionEffect')
@@ -138,6 +141,7 @@ class _Home extends State<Home> {
       ..start();
     music();
     effect("deal");
+    setTableActive(true);
     setState(() => playing = true);
   }
 
@@ -161,6 +165,7 @@ class _Home extends State<Home> {
             true) return;
     clock.stop();
     track(-1);
+    setTableActive(false);
     setState(() => playing = false);
   }
 
@@ -335,7 +340,7 @@ class _Home extends State<Home> {
         StreamBuilder(
             stream: Stream.periodic(const Duration(seconds: 1), (n) => n),
             builder: (_, snap) => Text(
-                '${time(clock.elapsed.inSeconds)}    •    ${s.history.length} jogadas    •    ${s.runs}/${decks * 4}')),
+                '${time(clock.elapsed.inSeconds)}    •    ${s.history.length} jogadas')),
         audio
       ]),
       Expanded(
@@ -344,6 +349,8 @@ class _Home extends State<Home> {
             ignoring: s.won,
             child: Listener(
                 onPointerDown: (e) {
+                  if (g.pointer != null) return;
+                  g.pointer = e.pointer;
                   if (suggestion != null || notice.isNotEmpty) {
                     setState(() {
                       suggestion = null;
@@ -364,10 +371,13 @@ class _Home extends State<Home> {
                   }
                 },
                 onPointerMove: (e) {
+                  if (g.pointer != e.pointer) return;
                   g.move(e.localPosition);
                   if (g.drag != null) g.preview = null;
                 },
-                onPointerUp: (_) {
+                onPointerUp: (e) {
+                  if (g.pointer != e.pointer) return;
+                  g.pointer = null;
                   final dragging = g.drag != null;
                   final before = s.history.length;
                   g.up();
@@ -377,9 +387,14 @@ class _Home extends State<Home> {
                         notice = 'Movimento inválido. Tente outra coluna.');
                   }
                 },
-                onPointerCancel: (_) => g.reset(),
+                onPointerCancel: (e) {
+                  if (g.pointer == e.pointer) {
+                    g.pointer = null;
+                    g.reset();
+                  }
+                },
                 behavior: HitTestBehavior.opaque,
-                child: GameWidget(game: g))),
+                child: ClipRect(child: GameWidget(game: g)))),
         if (s.won)
           Encore(
               delay: g.finishAt,
@@ -414,6 +429,20 @@ class _Home extends State<Home> {
     final rounds = s.stock.length ~/ s.piles.length;
     final empty = s.piles.any((p) => p.isEmpty);
     final compact = MediaQuery.sizeOf(context).height < 460;
+    final VoidCallback? deal = rounds == 0
+        ? null
+        : () {
+            g.reset();
+            if (s.deal()) {
+              change('deal');
+            } else {
+              effect('invalid');
+              setState(() {
+                suggestion = null;
+                notice = 'Coloque uma carta em cada coluna vazia primeiro.';
+              });
+            }
+          };
     Widget action(IconData icon, String name, VoidCallback? fn,
             {bool primary = false}) =>
         Expanded(
@@ -447,22 +476,33 @@ class _Home extends State<Home> {
             child: Padding(
                 padding: const EdgeInsets.fromLTRB(5, 0, 5, 5),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Padding(
-                      padding: EdgeInsets.symmetric(vertical: compact ? 1 : 9),
-                      child: Text(
-                          h != null
-                              ? 'Coluna ${h.$1 + 1} → ${h.$3 + 1}  •  Toque no amarelo e depois no verde'
-                              : notice.isNotEmpty
-                                  ? notice
-                                  : rounds == 0
-                                      ? 'Todas as cartas já estão na mesa.'
-                                      : empty
-                                          ? 'Preencha as colunas vazias para receber cartas.'
-                                          : 'Novas cartas • 1 por coluna • $rounds ${rounds == 1 ? "rodada restante" : "rodadas restantes"}',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                              fontSize: 13,
-                              color: h != null ? Colors.greenAccent : color))),
+                  TableProgress(
+                      theme: index,
+                      accent: color,
+                      runs: s.runs,
+                      goal: decks * 4,
+                      rounds: rounds,
+                      capacity: decks == 1 ? 3 : 5,
+                      deal: deal,
+                      compact: compact),
+                  if (h != null || notice.isNotEmpty || empty || rounds == 0)
+                    Padding(
+                        padding:
+                            EdgeInsets.symmetric(vertical: compact ? 1 : 5),
+                        child: Text(
+                            h != null
+                                ? 'Coluna ${h.$1 + 1} → ${h.$3 + 1}  •  Toque no amarelo e depois no verde'
+                                : notice.isNotEmpty
+                                    ? notice
+                                    : rounds == 0
+                                        ? 'Todas as cartas já estão na mesa.'
+                                        : 'Preencha as colunas vazias para receber cartas.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                fontSize: 13,
+                                color:
+                                    h != null ? Colors.greenAccent : color))),
+                  SizedBox(height: compact ? 2 : 6),
                   Row(children: [
                     action(
                         Icons.undo,
@@ -499,30 +539,14 @@ class _Home extends State<Home> {
                                     title: const Text('Como jogar'),
                                     scrollable: true,
                                     content: Text(
-                                        'Complete ${decks * 4} sequências do rei ao ás, todas do mesmo naipe.\n\nArraste uma carta ou toque nela e depois no destino. Coloque o 6 sobre o 7, por exemplo. Uma coluna vazia aceita qualquer carta.\n\nPara mover um grupo, ele deve estar em ordem decrescente e ter um único naipe.\n\nDica marca as cartas em amarelo e o destino em verde. Selecione a origem e o destino ou arraste a carta.\n\nNovas cartas coloca uma carta em cada coluna. Preencha as colunas vazias antes de distribuir.'),
+                                        'Complete ${decks * 4} sequências do rei ao ás, todas do mesmo naipe.\n\nArraste uma carta ou toque nela e depois no destino. Coloque o 6 sobre o 7, por exemplo. Uma coluna vazia aceita qualquer carta.\n\nPara mover um grupo, ele deve estar em ordem decrescente e ter um único naipe.\n\nDica marca as cartas em amarelo e o destino em verde. Selecione a origem e o destino ou arraste a carta.\n\nToque na pilha de rodadas ou em Novas cartas para distribuir uma carta por coluna. Cada rei na área de sequências representa uma sequência completa. Preencha as colunas vazias antes de distribuir.'),
                                     actions: [
                                       TextButton(
                                           onPressed: () => Navigator.pop(c),
                                           child: const Text('Entendi'))
                                     ]))),
-                    action(
-                        Icons.layers,
-                        rounds == 0 ? 'Sem cartas' : 'Novas cartas',
-                        rounds == 0
-                            ? null
-                            : () {
-                                g.reset();
-                                if (s.deal()) {
-                                  change('deal');
-                                } else {
-                                  effect('invalid');
-                                  setState(() {
-                                    suggestion = null;
-                                    notice =
-                                        'Coloque uma carta em cada coluna vazia primeiro.';
-                                  });
-                                }
-                              },
+                    action(Icons.layers,
+                        rounds == 0 ? 'Sem cartas' : 'Novas cartas', deal,
                         primary: true)
                   ])
                 ]))));

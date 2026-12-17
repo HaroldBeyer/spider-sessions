@@ -51,6 +51,7 @@ class TableGame extends FlameGame {
   TableGame(this.s, this.theme, this.accent, this.changed);
   int from = -1, row = -1, target = -1;
   Offset? start, drag;
+  int? pointer;
   double elapsed = 0;
   String action = 'opening';
   double get dealTime => action == 'opening'
@@ -122,9 +123,13 @@ class TableGame extends FlameGame {
   }
 
   void move(Offset p) {
-    if (start != null && (p - start!).distance > 5) {
-      drag = p - start!;
-      target = (p.dx / pitch).floor();
+    if (start == null || from < 0 || !p.isFinite || pitch <= 0) return;
+    if (drag != null || (p - start!).distance > 5) {
+      final delta = p - start!;
+      final left = from * pitch + pitch * .04;
+      drag = Offset(
+          delta.dx.clamp(-left, max(-left, size.x - w - left)), delta.dy);
+      target = p.dx < 0 || p.dx >= size.x ? -1 : (p.dx / pitch).floor();
     }
   }
 
